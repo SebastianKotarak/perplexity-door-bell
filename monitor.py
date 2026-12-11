@@ -97,11 +97,6 @@ def refresh_alert_settings(path: Path, config: dict) -> None:
             config["popup_enabled"] = bool(data["popup_enabled"])
         if isinstance(data.get("language"), str):
             config["language"] = i18n.normalize(data["language"])
-        pinned = data.get("pinned")
-        if isinstance(pinned, dict):
-            config["pinned"] = pinned
-        else:
-            config.pop("pinned", None)
 
 
 def will_play_sound(config: dict) -> bool:
@@ -747,22 +742,6 @@ def candidate_windows(config: dict) -> list[dict]:
     return found
 
 
-def save_pinned(path: Path, hwnd: int | None) -> dict | None:
-    """고른 창의 hwnd와 pid를 저장한다. None이면 자동 찾기로 돌아간다."""
-    with ALERT_LOCK:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        pinned = None if hwnd is None else {"hwnd": int(hwnd), "pid": pid_of(int(hwnd))}
-        if pinned is None:
-            data.pop("pinned", None)
-        else:
-            data["pinned"] = pinned
-        text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-        temporary = path.with_suffix(path.suffix + ".tmp")
-        temporary.write_text(text, encoding="utf-8", newline="\n")
-        temporary.replace(path)
-        return pinned
-
-
 def _window_shown(row: dict) -> bool:
     return bool(row.get("is_win32_visible") or row.get("is_iconic"))
 
@@ -1262,7 +1241,7 @@ def self_test() -> int:
 
     wav_error = notify.validate_wav(Path("not-a-sound.txt"))
     check("reject-non-wav", wav_error == "not_wav")
-    for lang in ("ko", "en", "zh", "ja"):
+    for lang in ("ko", "en", "zh", "ja", "pl"):
         for key in i18n.STRINGS["ko"]:
             check(f"i18n-{lang}-{key}", key in i18n.STRINGS[lang] and bool(i18n.text(lang, key)))
     check("i18n-default-korean", i18n.normalize("nope") == "ko" and i18n.normalize(None) == "ko")

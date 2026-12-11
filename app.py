@@ -477,22 +477,12 @@ class App:
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
 
     def _apply_pinned(self, hwnd: int | None) -> None:
-        try:
-            try:
-                pinned = monitor.save_pinned(self.path, hwnd)
-            except OSError:
-                relocated = paths.writable_config_path(self.path)
-                if relocated.resolve() == Path(self.path).resolve():
-                    raise
-                self.path = relocated
-                pinned = monitor.save_pinned(self.path, hwnd)
-        except (OSError, ValueError):
-            self._set_hint("save_failed")
-            return
         with monitor.ALERT_LOCK:
-            if pinned is None:
+            if hwnd is None:
                 self.config.pop("pinned", None)
+                pinned = None
             else:
+                pinned = {"hwnd": int(hwnd), "pid": monitor.pid_of(int(hwnd))}
                 self.config["pinned"] = pinned
         self._set_hint("pick_saved" if pinned else "pick_cleared")
 
