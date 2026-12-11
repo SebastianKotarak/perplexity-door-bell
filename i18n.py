@@ -77,6 +77,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "tray_missing": "트레이 기능을 쓰려면 pystray와 Pillow가 필요하다.",
         "tray_show": "열기",
         "tray_quit": "종료",
+        "popup_seconds_label": "팝업 표시 시간(초, 0 = 닫을 때까지)",
     },
     "en": {
         "app_title": "Perplexity completion alert",
@@ -144,6 +145,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "tray_missing": "The tray feature needs pystray and Pillow.",
         "tray_show": "Open",
         "tray_quit": "Quit",
+        "popup_seconds_label": "Popup display time (seconds, 0 = until closed)",
     },
     "zh": {
         "app_title": "Perplexity 完成提醒",
@@ -211,6 +213,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "tray_missing": "托盘功能需要 pystray 和 Pillow。",
         "tray_show": "打开",
         "tray_quit": "退出",
+        "popup_seconds_label": "弹窗显示时间（秒，0 = 直到关闭）",
     },
     "ja": {
         "app_title": "Perplexity 完了通知",
@@ -278,6 +281,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "tray_missing": "トレイ機能には pystray と Pillow が必要です。",
         "tray_show": "開く",
         "tray_quit": "終了",
+        "popup_seconds_label": "ポップアップの表示時間（秒、0 = 閉じるまで）",
     },
     "pl": {
         "app_title": "Alert o zakończeniu odpowiedzi Perplexity",
@@ -345,6 +349,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "tray_missing": "Funkcja zasobnika wymaga pystray i Pillow.",
         "tray_show": "Otwórz",
         "tray_quit": "Zakończ",
+        "popup_seconds_label": "Czas wyświetlania okienka (sekundy, 0 = do zamknięcia)",
     },
 }
 

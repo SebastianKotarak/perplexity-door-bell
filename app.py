@@ -99,12 +99,13 @@ class App:
         self.thread: threading.Thread | None = None
         self.tracker: monitor.Tracker | None = None
         self.root = tk.Tk()
-        self.root.geometry("520x560")
-        self.root.minsize(480, 520)
+        self.root.geometry("520x600")
+        self.root.minsize(480, 560)
         self.status_var = tk.StringVar()
         self.hint_var = tk.StringVar()
         self.sound_var = tk.StringVar(value=str(self.config.get("sound_file") or ""))
         self.popup_var = tk.BooleanVar(value=bool(self.config.get("popup_enabled")))
+        self.seconds_var = tk.StringVar(value=str(self._popup_seconds()))
         self.title_var = tk.BooleanVar(value=self.config.get("show_thread_title", True) is not False)
         self.tray_var = tk.BooleanVar(value=bool(self.config.get("start_minimized")))
         self.autostart_var = tk.BooleanVar(value=autostart.is_enabled())
@@ -180,6 +181,16 @@ class App:
         self.preview_button.pack(side="left", padx=(8, 0))
         self.popup_check = ttk.Checkbutton(outer, variable=self.popup_var, command=self._save_popup)
         self.popup_check.pack(anchor="w", pady=(12, 8))
+        seconds_row = ttk.Frame(outer)
+        seconds_row.pack(anchor="w", pady=(0, 2))
+        self.seconds_label = ttk.Label(seconds_row)
+        self.seconds_label.pack(side="left")
+        self.seconds_box = ttk.Spinbox(
+            seconds_row, from_=0, to=3600, width=5, textvariable=self.seconds_var, command=self._save_seconds
+        )
+        self.seconds_box.pack(side="left", padx=(8, 0))
+        self.seconds_box.bind("<Return>", lambda _e: self._save_seconds())
+        self.seconds_box.bind("<FocusOut>", lambda _e: self._save_seconds())
         self.title_check = ttk.Checkbutton(
             outer, variable=self.title_var, command=lambda: self._save_flag("show_thread_title", self.title_var)
         )
@@ -211,6 +222,7 @@ class App:
         self.browse_button.configure(text=i18n.text(lang, "browse"))
         self.preview_button.configure(text=i18n.text(lang, "preview"))
         self.popup_check.configure(text=i18n.text(lang, "popup_check"))
+        self.seconds_label.configure(text=i18n.text(lang, "popup_seconds_label"))
         self.title_check.configure(text=i18n.text(lang, "title_check"))
         self.autostart_check.configure(text=i18n.text(lang, "autostart_check"))
         self.tray_check.configure(text=i18n.text(lang, "tray_check"))
@@ -530,6 +542,31 @@ class App:
         self._set_hint("popup_on" if self.popup_var.get() else "popup_off")
 
 
+    def _popup_seconds(self) -> int:
+        try:
+            return max(0, min(3600, int(self.config.get("popup_seconds", 8))))
+        except (TypeError, ValueError):
+            return 8
+
+    def _save_seconds(self) -> None:
+        try:
+            value = max(0, min(3600, int(str(self.seconds_var.get()).strip())))
+        except ValueError:
+            self.seconds_var.set(str(self._popup_seconds()))
+            return
+        self.seconds_var.set(str(value))
+        if value == self._popup_seconds() and "popup_seconds" in self.config:
+            return
+        try:
+            monitor.save_setting(self.path, "popup_seconds", value)
+        except OSError:
+            self._set_hint("save_failed")
+            return
+        with monitor.ALERT_LOCK:
+            self.config["popup_seconds"] = value
+        self._set_hint("setting_saved")
+
+
     def _save_flag(self, key: str, var: tk.BooleanVar) -> bool:
         value = bool(var.get())
         try:
@@ -669,7 +706,13 @@ class App:
                     error = notify.play_wav(notify.resolve_sound_file(sound_file))
                     if popup:
                         try:
-                            notify.open_popup(self.root, language=language, font_family=_font_family(language), thread_title=title)
+                            notify.open_popup(
+                                self.root,
+                                auto_close_ms=self._popup_seconds() * 1000,
+                                language=language,
+                                font_family=_font_family(language),
+                                thread_title=title,
+                            )
                         except tk.TclError:
                             error = error or "popup_failed"
                     self._set_hint(error or "alert_sent")
