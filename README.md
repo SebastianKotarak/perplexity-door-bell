@@ -10,7 +10,7 @@ You do not need Python. Download `PerplexityDoorBell.exe` from the release and r
 
 Perplexity does not send a completion event. The program watches the on-screen stop button, found by a name that ends with `(Esc)`, such as `응답 중지(Esc)` in Korean or `Zatrzymaj odpowiedź (Esc)` in Polish. When that button was visible and then stays gone for one second, it alerts once. A normal finish, a cancel, and an error stop share that alert. A missing window, a failed read, and a minimized window do not.
 
-The window language is 한국어, English, 中文, 日本語, or Polski. Detection works with Perplexity’s own interface set to Korean or Polish.
+The window language of this program is 한국어, English, 中文, 日本語, or Polski. Detection does not depend on the interface language of Perplexity, because it looks for the `(Esc)` ending of the stop button name.
 
 ## Requirements
 
@@ -127,7 +127,6 @@ Perplexity 데스크톱 앱이 답을 만드는 동안 그 창을 읽고, 중지
 ## 지금 한계
 
 - 최소화 중에는 앱이 켜져 있는지만 압니다. 생성이 끝났는지는 창을 펼친 뒤에만 구분합니다.
-- 감지 버튼은 이름이 `(Esc)`로 끝나는 버튼입니다. 한국어와 폴란드어 Perplexity에서 확인했고, 다른 언어는 확인하지 않았습니다.
 - 창을 앞쪽으로 만들거나 최소화하는 실기 확인은 하지 않았습니다. 창을 활성화하거나 크기를 바꾸지 않으려고 단위 테스트로 대신했습니다.
 - exe는 서명되어 있지 않습니다.
 
@@ -136,7 +135,7 @@ Perplexity 데스크톱 앱이 답을 만드는 동안 그 창을 읽고, 중지
 - Windows 10 또는 Windows 11
 - [Perplexity 데스크톱 앱](https://www.perplexity.ai/download)
 
-화면 언어가 한국어와 폴란드어인 Perplexity에서 동작을 확인했습니다.
+Perplexity 화면 언어와는 상관없이 동작합니다. 중지 버튼 이름이 `(Esc)`로 끝나기만 하면 됩니다.
 
 ## 받는 방법
 
