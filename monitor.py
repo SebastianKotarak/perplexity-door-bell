@@ -34,7 +34,6 @@ def load_config(path: Path) -> dict:
     required = [
         window.get("process_exe"),
         window.get("class_name"),
-        window.get("title"),
         anchor.get("control_type"),
         anchor.get("automation_id"),
         idle.get("control_type"),
@@ -97,6 +96,11 @@ def refresh_alert_settings(path: Path, config: dict) -> None:
             config["popup_enabled"] = bool(data["popup_enabled"])
         if isinstance(data.get("language"), str):
             config["language"] = i18n.normalize(data["language"])
+        pinned = data.get("pinned")
+        if isinstance(pinned, dict):
+            config["pinned"] = pinned
+        else:
+            config.pop("pinned", None)
 
 
 def will_play_sound(config: dict) -> bool:
@@ -287,12 +291,9 @@ def play_sound(token: str) -> None:
 
 def _window_matches(row: dict, config: dict) -> bool:
     window = config["window"]
-    if row.get("title_omitted"):
-        return False
     return (
         row.get("process_exe") == window["process_exe"]
         and row.get("class_name") == window["class_name"]
-        and row.get("title") == window["title"]
     )
 
 
@@ -669,8 +670,64 @@ def _process_matches(hwnd: int, config: dict) -> bool:
     if not inspect_ui.user32.IsWindow(hwnd):
         return False
     pid = inspect_ui._process_id(hwnd)
+    pinned_pid = (config.get("pinned") or {}).get("pid")
+    if pinned_pid is not None and pid != pinned_pid:
+        return False
     exe = inspect_ui._process_exe(pid, {})
     return exe == config["window"]["process_exe"]
+
+
+def pid_of(hwnd: int) -> int:
+    inspect_ui.init_win32()
+    return int(inspect_ui._process_id(hwnd))
+
+
+def pinned_hwnd(config: dict) -> int | None:
+    """고른 창이 아직 같은 프로세스의 창이면 그 hwnd를 돌려준다. 아니면 None."""
+    pinned = config.get("pinned") or {}
+    hwnd = pinned.get("hwnd")
+    pid = pinned.get("pid")
+    if not isinstance(hwnd, int) or not isinstance(pid, int):
+        return None
+    try:
+        return hwnd if _process_matches(hwnd, config) else None
+    except Exception:
+        return None
+
+
+def candidate_windows(config: dict) -> list[dict]:
+    """프로세스와 창 종류가 맞고 입력란을 읽을 수 있는 창만 돌려준다. 제목은 보기용이다."""
+    rows = [row for row in inspect_ui.list_windows() if _window_matches(row, config)]
+    found = []
+    for row in rows:
+        probe = {**config, "pinned": None}
+        if read_composer(row["hwnd"], probe).get("status") != "ok":
+            continue
+        found.append(
+            {
+                "hwnd": row["hwnd"],
+                "hwnd_hex": row.get("hwnd_hex") or f"0x{row['hwnd']:08X}",
+                "pid": row.get("pid") or pid_of(row["hwnd"]),
+                "title": "" if row.get("title_omitted") else str(row.get("title") or ""),
+            }
+        )
+    return found
+
+
+def save_pinned(path: Path, hwnd: int | None) -> dict | None:
+    """고른 창의 hwnd와 pid를 저장한다. None이면 자동 찾기로 돌아간다."""
+    with ALERT_LOCK:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        pinned = None if hwnd is None else {"hwnd": int(hwnd), "pid": pid_of(int(hwnd))}
+        if pinned is None:
+            data.pop("pinned", None)
+        else:
+            data["pinned"] = pinned
+        text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+        temporary = path.with_suffix(path.suffix + ".tmp")
+        temporary.write_text(text, encoding="utf-8", newline="\n")
+        temporary.replace(path)
+        return pinned
 
 
 def select_window(config: dict, hwnd: int | None = None) -> dict:
@@ -844,7 +901,7 @@ def cmd_once(config: dict, hwnd: int | None) -> int:
 def cmd_run(config: dict, hwnd: int | None, max_seconds: float | None, config_path: Path | None = None) -> int:
     print("읽기 전용 감시. 클릭, 키 입력, 창 활성화를 하지 않는다.")
     print("입력란의 글과 답변 본문은 읽지 않는다. 생성 중으로 관측한 버튼이 화면에 있는지만 본다.")
-    print("앱을 끄면 알리지 않는다. 다시 켜지면 프로세스, 창 종류, 제목, 입력란으로 새 창을 찾는다.")
+    print("앱을 끄면 알리지 않는다. 다시 켜지면 프로세스, 창 종류, 입력란으로 새 창을 찾는다.")
     if will_play_sound(config):
         print("그 버튼이 보였다가 재확인 시간 동안 사라지면 저장한 소리를 한 번 재생한다. 취소와 오류로 멈춘 경우도 포함한다.")
         if config.get("popup_enabled"):
@@ -1174,6 +1231,14 @@ def self_test() -> int:
     check("anchor-class-ambiguous", _pick_anchor_source(0, 2) == "ambiguous")
     check("anchor-both-missing", _pick_anchor_source(0, 0) == "missing")
     check("anchor-no-class-fallback", _pick_anchor_source(0, None) == "missing")
+    window_row = {"process_exe": "Perplexity.exe", "class_name": "Chrome_WidgetWin_1"}
+    window_cfg = {"window": dict(window_row)}
+    check("match-ignores-title", _window_matches({**window_row, "title": "other thread"}, window_cfg))
+    check("match-ignores-omitted-title", _window_matches({**window_row, "title": "", "title_omitted": True}, window_cfg))
+    check("match-rejects-class", not _window_matches({**window_row, "class_name": "Other"}, window_cfg))
+    check("match-rejects-exe", not _window_matches({**window_row, "process_exe": "x.exe"}, window_cfg))
+    check("pinned-absent-is-none", pinned_hwnd({"window": dict(window_row)}) is None)
+    check("pinned-bad-types-is-none", pinned_hwnd({"window": dict(window_row), "pinned": {"hwnd": "1", "pid": 2}}) is None)
     check("real-config-has-anchor", real["anchor"]["automation_id"] == "ask-input")
     check("real-config-class-token", real["anchor"]["class_contains"] == "composer-editable")
     check("app-version", paths.APP_VERSION == "1.1.3")
