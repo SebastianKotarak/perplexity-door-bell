@@ -3,7 +3,7 @@
   "confirm_sec": 1.0,
   "sound_file": "sounds/done.wav",
   "popup_enabled": true,
-  "language": "ko",
+  "language": "en",
   "composer_name_limit": 24,
   "max_parent_hops": 8,
   "window": {
@@ -29,6 +29,7 @@
     "받아쓰기",
     "제출"
   ],
+  "generating_suffix": "(Esc)",
   "generating_names": [
     "응답 중지(Esc)"
   ],

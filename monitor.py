@@ -7,9 +7,10 @@
 
 from __future__ import annotations
 
+import sys
+sys.coinit_flags = 2  # COINIT_APARTMENTTHREADED
 import argparse
 import json
-import sys
 import threading
 import time
 from pathlib import Path
@@ -137,14 +138,15 @@ def _matches_idle(obs: dict, config: dict) -> bool:
 
 
 def _is_generating(obs: dict, config: dict) -> bool:
+    suffix = str(config.get("generating_suffix") or "")
     names = set(config.get("generating_names") or [])
-    if not names:
+    if not names and not suffix:
         return False
     return any(
         not button.get("name_omitted")
         and not button.get("name_unreadable")
         and button.get("offscreen") is False
-        and button.get("name") in names
+        and ((suffix and (button.get("name") or "").endswith(suffix)) or button.get("name") in names)
         for button in obs.get("buttons") or []
     )
 
@@ -411,6 +413,33 @@ def _read_button(element, name_limit: int) -> dict | None:
         "offscreen": offscreen,
     }
 
+def _read_suffix_buttons(root, base: dict, suffix: str) -> dict:
+    from pywinauto.uia_defines import IUIA
+
+    iuia = IUIA()
+    type_id = _control_type_id("Button")
+    try:
+        condition = iuia.iuia.CreatePropertyCondition(
+            iuia.UIA_dll.UIA_ControlTypePropertyId, type_id
+        )
+    except Exception:
+        base["status"] = "read_failed"
+        return base
+    elements = _find_descendants(root, condition)
+    if elements is None:
+        base["status"] = "read_failed"
+        return base
+    buttons = []
+    for element in elements:
+        button = _read_button(element, 80)
+        if button is None or button.get("offscreen") is not False:
+            continue
+        if button.get("name_omitted") or not str(button.get("name") or "").endswith(suffix):
+            continue
+        buttons.append(button)
+    base["status"] = "ok"
+    base["buttons"] = buttons
+    return base
 
 def _read_stop_buttons(root, base: dict, names: list[str]) -> dict:
     from pywinauto.uia_defines import IUIA
@@ -600,6 +629,10 @@ def read_composer(hwnd: int, config: dict) -> dict:
         base["status"] = "anchor_missing"
         return base
 
+    suffix = str(config.get("generating_suffix") or "")
+    if suffix:
+        return _read_suffix_buttons(root, base, suffix)
+
     generating_names = [str(name) for name in (config.get("generating_names") or []) if str(name)]
     if generating_names:
         return _read_stop_buttons(root, base, generating_names)
@@ -730,6 +763,9 @@ def save_pinned(path: Path, hwnd: int | None) -> dict | None:
         return pinned
 
 
+def _window_shown(row: dict) -> bool:
+    return bool(row.get("is_win32_visible") or row.get("is_iconic"))
+
 def select_window(config: dict, hwnd: int | None = None) -> dict:
     if hwnd is not None:
         if not _process_matches(hwnd, config):
@@ -742,7 +778,11 @@ def select_window(config: dict, hwnd: int | None = None) -> dict:
         obs = read_composer(hwnd, config)
         obs["match_count"] = 1 if obs["status"] == "ok" else 0
         return obs
-    rows = [row for row in inspect_ui.list_windows() if _window_matches(row, config)]
+    rows = [
+        row
+        for row in inspect_ui.list_windows()
+        if _window_matches(row, config) and _window_shown(row)
+    ]
     if not rows:
         return {"status": "window_missing", "buttons": [], "window": {}, "match_count": 0}
     matches = []
@@ -762,12 +802,17 @@ def select_window(config: dict, hwnd: int | None = None) -> dict:
         matches[0]["match_count"] = 1
         return matches[0]
     if len(matches) > 1:
-        return {
-            "status": "ambiguous_window",
-            "buttons": [],
-            "window": {},
-            "match_count": len(matches),
-        }
+        busy = [obs for obs in matches if _is_generating(obs, config)]
+        pool = busy or matches
+        pick = sorted(
+            pool,
+            key=lambda obs: (
+                not (obs.get("window") or {}).get("is_foreground"),
+                (obs.get("window") or {}).get("hwnd") or 0,
+            ),
+        )[0]
+        pick["match_count"] = len(matches)
+        return pick
     status = failures[0]["status"] if failures else "window_missing"
     return {
         "status": status,

@@ -544,7 +544,7 @@ class App:
                     if self._unsaved_language:
                         self.config["language"] = self._unsaved_language
                 pinned = monitor.pinned_hwnd(self.config)
-                obs, cached = monitor.follow_window(self.config, pinned, cached, monitor.select_window)
+                obs, _ = monitor.follow_window(self.config, pinned, None, monitor.select_window)
             except Exception:
                 obs = {"status": "read_failed", "buttons": [], "window": {}}
             tracker = self.tracker
